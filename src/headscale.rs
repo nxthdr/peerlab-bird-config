@@ -1,5 +1,4 @@
 use anyhow::{Context, Result};
-use reqwest;
 use serde::{Deserialize, Serialize};
 use tracing::debug;
 

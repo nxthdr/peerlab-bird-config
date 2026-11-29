@@ -18,7 +18,7 @@ pub fn generate_config(nodes: &[Node], mappings: &[UserMapping]) -> Result<Strin
         "# Generated at: {}\n",
         chrono::Utc::now().to_rfc3339()
     ));
-    config.push_str("\n");
+    config.push('\n');
 
     // Build email -> mapping lookup
     let email_to_mapping: HashMap<String, &UserMapping> = mappings
