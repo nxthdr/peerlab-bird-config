@@ -13,11 +13,10 @@ pub fn generate_config(nodes: &[Node], mappings: &[UserMapping]) -> Result<Strin
     let mut config = String::new();
 
     // Header
+    // No timestamp: the output must be a pure function of its inputs, or
+    // write_config_if_changed sees a change on every run and the timer reloads
+    // BIRD every minute. The file's mtime records when it last changed.
     config.push_str("# Auto-generated user policy for PeerLab\n");
-    config.push_str(&format!(
-        "# Generated at: {}\n",
-        chrono::Utc::now().to_rfc3339()
-    ));
     config.push('\n');
 
     // Build email -> mapping lookup
@@ -126,8 +125,7 @@ mod tests {
     use crate::headscale::{Node, User};
     use crate::peerlab::UserMapping;
 
-    #[test]
-    fn test_generate_config_with_prefixes() {
+    fn fixture() -> (Vec<Node>, Vec<UserMapping>) {
         // Create test nodes
         let nodes = vec![
             Node {
@@ -194,6 +192,12 @@ mod tests {
             },
         ];
 
+        (nodes, mappings)
+    }
+
+    #[test]
+    fn test_generate_config_with_prefixes() {
+        let (nodes, mappings) = fixture();
         let config = generate_config(&nodes, &mappings).unwrap();
 
         // Verify unified policy function exists
@@ -214,5 +218,36 @@ mod tests {
         // Verify accept and unknown user handling
         assert!(config.contains("accept;"));
         assert!(config.contains("# Unknown user"));
+    }
+
+    #[test]
+    fn test_generate_config_is_deterministic() {
+        let (nodes, mappings) = fixture();
+        assert_eq!(
+            generate_config(&nodes, &mappings).unwrap(),
+            generate_config(&nodes, &mappings).unwrap()
+        );
+    }
+
+    #[test]
+    fn test_unchanged_inputs_do_not_rewrite() {
+        let (nodes, mappings) = fixture();
+        let dir =
+            std::env::temp_dir().join(format!("peerlab-bird-config-test-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("peerlab-map.conf");
+
+        let first = generate_config(&nodes, &mappings).unwrap();
+        assert!(
+            write_config_if_changed(&path, &first).unwrap(),
+            "first write"
+        );
+        let second = generate_config(&nodes, &mappings).unwrap();
+        assert!(
+            !write_config_if_changed(&path, &second).unwrap(),
+            "same inputs must not rewrite"
+        );
+
+        fs::remove_dir_all(&dir).unwrap();
     }
 }
